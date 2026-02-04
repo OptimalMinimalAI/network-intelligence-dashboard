@@ -371,3 +371,190 @@ export async function calculateVouchScore(): Promise<VouchScoreMetrics[]> {
 
     return results.sort((a, b) => b.overallScore - a.overallScore);
 }
+export interface ResurrectionCandidate {
+    connection: {
+        name: string;
+        url: string;
+        title: string;
+        company: string;
+    };
+    lastMessageDate: Date;
+    daysSince: number;
+    lastMessageText: string;
+    context: string[]; // Last 3 messages for AI context
+    vouchScore: number;
+}
+
+export async function getResurrectionCandidates(): Promise<ResurrectionCandidate[]> {
+    const db = await dbPromise;
+    const connections = await db.getAll('connections');
+    const messages = await db.getAll('messages');
+
+    // We need Vouch Scores for sorting
+    const vouchScores = await calculateVouchScore();
+    const vouchMap = new Map<string, number>();
+    vouchScores.forEach(v => vouchMap.set(v.connection.url, v.overallScore));
+
+    const candidates: ResurrectionCandidate[] = [];
+    const now = new Date();
+    const DORMANT_THRESHOLD = 90; // days
+
+    // Group messages by conversation ID
+    const conversations = new Map<string, typeof messages>();
+    for (const msg of messages) {
+        // Some exported CSVs might lack conversation ID, we use a fallback or skip
+        if (!msg.conversationId) continue;
+
+        if (!conversations.has(msg.conversationId)) {
+            conversations.set(msg.conversationId, []);
+        }
+        conversations.get(msg.conversationId)!.push(msg);
+    }
+
+    // Process each conversation
+    for (const msgs of conversations.values()) {
+        // Sort by date ascending
+        msgs.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+
+        const lastMsg = msgs[msgs.length - 1];
+        if (!lastMsg) continue;
+
+        const lastDate = new Date(lastMsg.date);
+        if (isNaN(lastDate.getTime())) continue;
+
+        const daysSince = differenceInDays(now, lastDate);
+        if (daysSince < DORMANT_THRESHOLD) continue;
+
+        // Identify the "Other Person"
+        // We look for a connection URL that matches either sender or recipient
+        let connectionUrl = '';
+        const senderUrl = lastMsg.senderProfileUrl;
+        const recipientUrl = lastMsg.recipientProfileUrl;
+
+        // We try to find which URL belongs to a known connection.
+        // Assuming I am NOT in the connections list.
+        const conn = connections.find(c => c.url === senderUrl || c.url === recipientUrl);
+
+        if (!conn) continue; // Can't identify the partner
+        connectionUrl = conn.url;
+
+        // "Dropped Thread" logic:
+        // We want cases where THEY sent the last message (and I didn't reply).
+        // If senderUrl matches the connection, then THEY sent it.
+        if (senderUrl === connectionUrl) {
+
+            // Get context (last 3)
+            const context = msgs.slice(-3).map(m => {
+                const author = m.senderProfileUrl === connectionUrl ? 'Them' : 'Me';
+                return `[${author}]: ${m.content}`;
+            });
+
+            candidates.push({
+                connection: {
+                    name: `${conn.firstName} ${conn.lastName}`,
+                    url: conn.url,
+                    title: conn.position,
+                    company: conn.company
+                },
+                lastMessageDate: lastDate,
+                daysSince,
+                lastMessageText: lastMsg.content,
+                context,
+                vouchScore: vouchMap.get(conn.url) || 0
+            });
+        }
+    }
+
+    // Sort by Vouch Score (high value first)
+    return candidates.sort((a, b) => b.vouchScore - a.vouchScore);
+}
+
+export interface NetworkArchetype {
+    type: 'Super Connector' | 'Specialist' | 'Rising Star' | 'Dormant Giant' | 'Observer';
+    description: string;
+    stats: {
+        totalConnections: number;
+        companyCount: number;
+        activeRatio: number; // % of connections with contact in last 6 months
+    };
+    advice: string;
+}
+
+export async function calculateNetworkArchetype(): Promise<NetworkArchetype> {
+    const db = await dbPromise;
+    const connections = await db.getAll('connections');
+    const messages = await db.getAll('messages');
+
+    if (connections.length === 0) {
+        return {
+            type: 'Observer',
+            description: "You're just getting started.",
+            stats: { totalConnections: 0, companyCount: 0, activeRatio: 0 },
+            advice: "Import your data to see your archetype."
+        };
+    }
+
+    const companies = new Set(connections.map(c => c.company).filter(Boolean));
+    const now = new Date();
+
+    // Activity Ratio
+    // We need to know how many people we've messaged recently.
+    const activeThreshold = 180; // days
+    const activeConnectionUrls = new Set<string>();
+
+    for (const msg of messages) {
+        const d = new Date(msg.date);
+        if (differenceInDays(now, d) <= activeThreshold) {
+            if (msg.senderProfileUrl) activeConnectionUrls.add(msg.senderProfileUrl);
+            if (msg.recipientProfileUrl) activeConnectionUrls.add(msg.recipientProfileUrl);
+        }
+    }
+
+    // Intersect with connections
+    let activeCount = 0;
+    connections.forEach(c => {
+        if (activeConnectionUrls.has(c.url)) activeCount++;
+    });
+
+    const activeRatio = activeCount / connections.length;
+    const total = connections.length;
+    const distinctCompanies = companies.size;
+    const diversityRatio = distinctCompanies / total; // High ratio = Connector, Low = Specialist (clusters)
+
+    let type: NetworkArchetype['type'] = 'Observer';
+    let description = "";
+    let advice = "";
+
+    if (total > 500 && activeRatio < 0.1) {
+        type = 'Dormant Giant';
+        description = "You have a massive network but engagement is low.";
+        advice = "You're sitting on a goldmine. Use the Resurrection Engine to re-active key players.";
+    } else if (total > 300 && diversityRatio > 0.6) {
+        type = 'Super Connector';
+        description = "You bridge many different social groups and companies.";
+        advice = "You are a hub. Focus on introducing people to each other to build immense social capital.";
+    } else if (total > 100 && diversityRatio < 0.3) {
+        type = 'Specialist';
+        description = "Your network is highly concentrated in specific organizations.";
+        advice = "You have deep domain authority. Expand horizontally to diversify your opportunities.";
+    } else if (activeRatio > 0.4) {
+        type = 'Rising Star';
+        description = "Your network is active and growing fast.";
+        advice = "Keep the momentum! Ensure you're adding value, not just noise.";
+    } else {
+        type = 'Observer';
+        description = "A standard, growing professional network.";
+        advice = "Try to reach 500+ connections to unlock 'Super Connector' status.";
+    }
+
+    return {
+        type,
+        description,
+        stats: {
+            totalConnections: total,
+            companyCount: distinctCompanies,
+            activeRatio
+        },
+        advice
+    };
+}

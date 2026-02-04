@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Loader2, RefreshCw } from 'lucide-react';
 import { calculateNetworkHealth, type RelationshipMetrics } from '@/lib/analytics';
 import { ConnectionCard } from './ConnectionCard';
+import { ArchetypeCard } from './ArchetypeCard';
 
 export const Dashboard: React.FC = () => {
     const [connections, setConnections] = useState<RelationshipMetrics[]>([]);
@@ -57,6 +58,10 @@ export const Dashboard: React.FC = () => {
                 >
                     <RefreshCw className="w-4 h-4" /> Refresh
                 </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <ArchetypeCard />
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">

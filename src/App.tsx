@@ -3,13 +3,14 @@ import { DropZone } from '@/components/upload/DropZone';
 import { Dashboard } from '@/components/dashboard/Dashboard';
 import { ReciprocityLedger } from '@/components/dashboard/ReciprocityLedger';
 import { VouchScoreList } from '@/components/dashboard/VouchScoreList';
+import { ResurrectionList } from '@/components/dashboard/ResurrectionList';
 import { Settings } from '@/components/dashboard/Settings';
 import { ThemeProvider } from "@/components/theme-provider"
 import { ModeToggle } from "@/components/mode-toggle"
-import { LayoutDashboard, Upload, Scale, Star, Download, Shield, Sparkles, Clock, Settings as SettingsIcon } from 'lucide-react';
+import { LayoutDashboard, Upload, Scale, Star, Download, Shield, Sparkles, Clock, Settings as SettingsIcon, Ghost } from 'lucide-react';
 
 function App() {
-  const [view, setView] = useState<'upload' | 'dashboard' | 'ledger' | 'vouch' | 'settings'>('upload');
+  const [view, setView] = useState<'upload' | 'dashboard' | 'ledger' | 'vouch' | 'settings' | 'reconnect'>('upload');
 
   return (
     <ThemeProvider defaultTheme="dark" storageKey="vite-ui-theme">
@@ -43,6 +44,12 @@ function App() {
                   className={`flex items-center gap-2 px-3 py-1.5 rounded-md text-sm font-medium transition-all whitespace-nowrap ${view === 'vouch' ? 'bg-background shadow-sm text-primary' : 'text-muted-foreground hover:text-foreground'}`}
                 >
                   <Star className="w-4 h-4" /> <span className="hidden sm:inline">Vouch</span>
+                </button>
+                <button
+                  onClick={() => setView('reconnect')}
+                  className={`flex items-center gap-2 px-3 py-1.5 rounded-md text-sm font-medium transition-all whitespace-nowrap ${view === 'reconnect' ? 'bg-background shadow-sm text-primary' : 'text-muted-foreground hover:text-foreground'}`}
+                >
+                  <Ghost className="w-4 h-4" /> <span className="hidden sm:inline">Reconnect</span>
                 </button>
                 <button
                   onClick={() => setView('upload')}
@@ -162,7 +169,7 @@ function App() {
                     </div>
                     <h4 className="font-semibold mb-2">Vouch Score</h4>
                     <p className="text-sm text-muted-foreground">
-                      Identify your top advocates—people most likely to write you a recommendation right now, based on recency, message frequency, and history.
+                      Identify your top advocates—people most likely to write you a recommendation right now, based on Recency, Depth, and History.
                     </p>
                   </div>
                 </div>
@@ -193,6 +200,16 @@ function App() {
             </div>
           ) : view === 'settings' ? (
             <Settings />
+          ) : view === 'reconnect' ? (
+            <div className="animate-in fade-in zoom-in-95 duration-500">
+              <div className="mb-8">
+                <h2 className="text-2xl font-bold tracking-tight flex items-center gap-2">
+                  <Ghost className="w-6 h-6 text-primary" /> Conversation Resurrection
+                </h2>
+                <p className="text-muted-foreground">Identify dropped threads and use AI to draft the perfect re-opening line.</p>
+              </div>
+              <ResurrectionList />
+            </div>
           ) : (
             <div className="animate-in fade-in zoom-in-95 duration-500">
               <div className="mb-8">
