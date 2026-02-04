@@ -77,7 +77,7 @@ const DB_VERSION = 3; // Incrementing version
 
 export async function initDB(): Promise<IDBPDatabase<NetworkDB>> {
     return openDB<NetworkDB>(DB_NAME, DB_VERSION, {
-        upgrade(db, oldVersion, newVersion, transaction) {
+        upgrade(db, _oldVersion, _newVersion, transaction) {
             if (!db.objectStoreNames.contains('connections')) {
                 db.createObjectStore('connections', { keyPath: 'url' });
             }
