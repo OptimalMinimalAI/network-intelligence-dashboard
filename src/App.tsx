@@ -4,13 +4,14 @@ import { Dashboard } from '@/components/dashboard/Dashboard';
 import { ReciprocityLedger } from '@/components/dashboard/ReciprocityLedger';
 import { VouchScoreList } from '@/components/dashboard/VouchScoreList';
 import { ResurrectionList } from '@/components/dashboard/ResurrectionList';
+import { SkillReputationMap } from '@/components/dashboard/SkillReputationMap';
 import { Settings } from '@/components/dashboard/Settings';
 import { ThemeProvider } from "@/components/theme-provider"
 import { ModeToggle } from "@/components/mode-toggle"
-import { LayoutDashboard, Upload, Scale, Star, Download, Shield, Sparkles, Clock, Settings as SettingsIcon, Ghost } from 'lucide-react';
+import { LayoutDashboard, Upload, Scale, Star, Download, Shield, Sparkles, Clock, Settings as SettingsIcon, Ghost, Award } from 'lucide-react';
 
 function App() {
-  const [view, setView] = useState<'upload' | 'dashboard' | 'ledger' | 'vouch' | 'settings' | 'reconnect'>('upload');
+  const [view, setView] = useState<'upload' | 'dashboard' | 'ledger' | 'vouch' | 'settings' | 'reconnect' | 'skills'>('upload');
 
   return (
     <ThemeProvider defaultTheme="dark" storageKey="vite-ui-theme">
@@ -21,8 +22,8 @@ function App() {
               <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-primary to-primary/60 flex items-center justify-center shadow-lg shadow-primary/20">
                 <span className="text-primary-foreground font-bold text-lg">N</span>
               </div>
-              <h1 className="text-xl font-bold tracking-tight hidden md:block">Network Intelligence</h1>
-              <h1 className="text-xl font-bold tracking-tight md:hidden">NI</h1>
+              <h1 className="text-xl font-bold tracking-tight hidden md:block">LinkedIn Outpost</h1>
+              <h1 className="text-xl font-bold tracking-tight md:hidden">LO</h1>
             </div>
 
             <div className="flex items-center gap-2">
@@ -47,15 +48,21 @@ function App() {
                 </button>
                 <button
                   onClick={() => setView('reconnect')}
-                  className={`flex items-center gap-2 px-3 py-1.5 rounded-md text-sm font-medium transition-all whitespace-nowrap ${view === 'reconnect' ? 'bg-background shadow-sm text-primary' : 'text-muted-foreground hover:text-foreground'}`}
+                  className={`flex items-center gap-2 px-3 py-1.5 rounded-md text-sm font-medium transition-all whitespace-nowrap ${view === 'reconnect' ? 'bg-background shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
                 >
-                  <Ghost className="w-4 h-4" /> <span className="hidden sm:inline">Reconnect</span>
+                  <Ghost className={`w-4 h-4 ${view === 'reconnect' ? 'text-primary' : ''}`} /> <span className="hidden sm:inline">Reconnect</span>
+                </button>
+                <button
+                  onClick={() => setView('skills')}
+                  className={`flex items-center gap-2 px-3 py-1.5 rounded-md text-sm font-medium transition-all whitespace-nowrap ${view === 'skills' ? 'bg-background shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+                >
+                  <Award className={`w-4 h-4 ${view === 'skills' ? 'text-primary' : ''}`} /> <span className="hidden sm:inline">Skills</span>
                 </button>
                 <button
                   onClick={() => setView('upload')}
-                  className={`flex items-center gap-2 px-3 py-1.5 rounded-md text-sm font-medium transition-all whitespace-nowrap ${view === 'upload' ? 'bg-background shadow-sm text-primary' : 'text-muted-foreground hover:text-foreground'}`}
+                  className={`flex items-center gap-2 px-3 py-1.5 rounded-md text-sm font-medium transition-all whitespace-nowrap ${view === 'upload' ? 'bg-background shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
                 >
-                  <Upload className="w-4 h-4" /> <span className="hidden sm:inline">Import</span>
+                  <Upload className={`w-4 h-4 ${view === 'upload' ? 'text-primary' : ''}`} /> <span className="hidden sm:inline">Import</span>
                 </button>
                 <button
                   onClick={() => setView('settings')}
@@ -74,7 +81,7 @@ function App() {
             <div className="max-w-5xl mx-auto animate-in fade-in slide-in-from-bottom-4 duration-500">
               {/* Hero Section */}
               <div className="text-center space-y-4 mb-12">
-                <h2 className="text-3xl font-bold tracking-tight lg:text-4xl text-transparent bg-clip-text bg-gradient-to-r from-primary to-primary/60">Network Intelligence Dashboard</h2>
+                <h2 className="text-3xl font-bold tracking-tight lg:text-4xl text-transparent bg-clip-text bg-gradient-to-r from-primary to-primary/60">LinkedIn Outpost Dashboard</h2>
                 <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
                   Transform your LinkedIn data into actionable career intelligence. Understand your relationships like never before.
                 </p>
@@ -209,6 +216,16 @@ function App() {
                 <p className="text-muted-foreground">Identify dropped threads and use AI to draft the perfect re-opening line.</p>
               </div>
               <ResurrectionList />
+            </div>
+          ) : view === 'skills' ? (
+            <div className="animate-in fade-in zoom-in-95 duration-500">
+              <div className="mb-8">
+                <h2 className="text-2xl font-bold tracking-tight flex items-center gap-2">
+                  <Award className="w-6 h-6 text-amber-500" /> Skill Reputation Map
+                </h2>
+                <p className="text-muted-foreground">How your network perceives your professional expertise.</p>
+              </div>
+              <SkillReputationMap />
             </div>
           ) : (
             <div className="animate-in fade-in zoom-in-95 duration-500">

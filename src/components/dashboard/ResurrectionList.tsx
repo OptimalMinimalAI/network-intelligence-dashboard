@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { format } from 'date-fns';
 import { Loader2, MessageCircle, Copy, Check, ChevronDown, ChevronUp, Sparkles, ExternalLink } from 'lucide-react';
-import { getResurrectionCandidates, type ResurrectionCandidate } from '@/lib/analytics';
+import { getResurrectionCandidates, getPostsSinceDate, type ResurrectionCandidate } from '@/lib/analytics';
 import { getAIConfig, createAIProvider } from '@/lib/aiService';
 
 export const ResurrectionList: React.FC = () => {
@@ -11,6 +11,7 @@ export const ResurrectionList: React.FC = () => {
     const [drafts, setDrafts] = useState<Record<string, string>>({}); // Map URL -> Draft
     const [expandedContext, setExpandedContext] = useState<Set<string>>(new Set());
     const [copied, setCopied] = useState<string | null>(null);
+    const [postCounts, setPostCounts] = useState<Record<string, number>>({});
 
     useEffect(() => {
         loadData();
@@ -21,6 +22,13 @@ export const ResurrectionList: React.FC = () => {
         try {
             const data = await getResurrectionCandidates();
             setCandidates(data);
+
+            // Compute posts since last contact for each candidate
+            const counts: Record<string, number> = {};
+            for (const c of data) {
+                counts[c.connection.url] = await getPostsSinceDate(c.lastMessageDate);
+            }
+            setPostCounts(counts);
         } catch (error) {
             console.error("Failed to load resurrection candidates", error);
         } finally {
@@ -114,6 +122,11 @@ export const ResurrectionList: React.FC = () => {
                                         <span className="text-xs text-muted-foreground mt-1">
                                             {c.daysSince} days silent
                                         </span>
+                                        {(postCounts[c.connection.url] || 0) > 0 && (
+                                            <span className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800">
+                                                📝 {postCounts[c.connection.url]} post{postCounts[c.connection.url] > 1 ? 's' : ''} since
+                                            </span>
+                                        )}
                                     </div>
                                 </div>
 

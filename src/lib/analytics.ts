@@ -37,8 +37,17 @@ export interface VouchScoreMetrics {
         endorsements: number;
         recommendations: number;
         history: number;
+        visibility: number;
     };
     badge: 'Advocate' | 'Warm' | 'Lukewarm' | 'Cold';
+}
+
+export interface ContentInfluenceMetrics {
+    totalPosts: number;
+    totalEngagements: number;
+    totalImpressions: number;
+    avgEngagementRate: number; // engagements / impressions
+    label: 'Active Voice' | 'Emerging Voice' | 'Silent Networker';
 }
 
 const DEFAULT_HALF_LIFE = 180;
@@ -49,13 +58,14 @@ const HEALTHY_THRESHOLD = 85;
 const RECOMMENDATION_WEIGHT = 5;
 const ENDORSEMENT_WEIGHT = 1;
 
-// Vouch Score Weights
+// Vouch Score Weights (redistributed with Visibility)
 const WEIGHTS = {
-    RECENCY: 0.25,
-    DEPTH: 0.25,
-    ENDORSEMENTS: 0.20,
-    HISTORY: 0.15,
-    RECOMMENDATIONS: 0.15
+    RECENCY: 0.22,
+    DEPTH: 0.23,
+    ENDORSEMENTS: 0.18,
+    HISTORY: 0.14,
+    RECOMMENDATIONS: 0.13,
+    VISIBILITY: 0.10
 };
 
 export async function calculateNetworkHealth(halfLife: number = DEFAULT_HALF_LIFE): Promise<RelationshipMetrics[]> {
@@ -298,6 +308,32 @@ export async function calculateVouchScore(): Promise<VouchScoreMetrics[]> {
     const now = new Date();
     const results: VouchScoreMetrics[] = [];
 
+    // 2b. Get post data for Visibility factor
+    const posts = await db.getAll('posts');
+    let visibilityScore = 0;
+    if (posts.length > 0) {
+        // Recency of most recent post
+        const postDates = posts
+            .map(p => new Date(p.publishDate))
+            .filter(d => !isNaN(d.getTime()))
+            .sort((a, b) => b.getTime() - a.getTime());
+
+        const mostRecentPost = postDates[0];
+        let postRecency = 0;
+        if (mostRecentPost) {
+            const daysSincePost = Math.max(0, differenceInDays(now, mostRecentPost));
+            postRecency = Math.max(0, 100 * Math.pow(0.5, daysSincePost / 30)); // 30-day half-life for content freshness
+        }
+
+        // Avg engagement rate
+        const totalImpressions = posts.reduce((sum, p) => sum + (p.impressions || 0), 0);
+        const totalEngagements = posts.reduce((sum, p) => sum + (p.engagements || 0), 0);
+        const engagementRate = totalImpressions > 0 ? (totalEngagements / totalImpressions) : 0;
+        const engagementScore = Math.min(100, engagementRate * 1000); // 10% rate = 100
+
+        visibilityScore = (postRecency * 0.6) + (engagementScore * 0.4);
+    }
+
     // 3. Compute Scores per connection
     for (const conn of connections) {
         const fullName = `${conn.firstName} ${conn.lastName}`.trim();
@@ -336,13 +372,17 @@ export async function calculateVouchScore(): Promise<VouchScoreMetrics[]> {
             historyScore = Math.min(100, yearsConnected * 20);
         }
 
+        // F. Visibility Score (shared across all connections — it's YOUR content presence)
+        // Already computed above from posts data
+
         // Weighted Sum
         const overallScore =
             (recencyScore * WEIGHTS.RECENCY) +
             (depthScore * WEIGHTS.DEPTH) +
             (endorsementScore * WEIGHTS.ENDORSEMENTS) +
             (recommendationScore * WEIGHTS.RECOMMENDATIONS) +
-            (historyScore * WEIGHTS.HISTORY);
+            (historyScore * WEIGHTS.HISTORY) +
+            (visibilityScore * WEIGHTS.VISIBILITY);
 
         // Badge
         let badge: VouchScoreMetrics['badge'] = 'Cold';
@@ -363,7 +403,8 @@ export async function calculateVouchScore(): Promise<VouchScoreMetrics[]> {
                 depth: Math.round(depthScore),
                 endorsements: Math.round(endorsementScore),
                 recommendations: Math.round(recommendationScore),
-                history: Math.round(historyScore)
+                history: Math.round(historyScore),
+                visibility: Math.round(visibilityScore)
             },
             badge
         });
@@ -556,5 +597,137 @@ export async function calculateNetworkArchetype(): Promise<NetworkArchetype> {
             activeRatio
         },
         advice
+    };
+}
+
+export async function calculateContentInfluence(): Promise<ContentInfluenceMetrics> {
+    const db = await dbPromise;
+    const posts = await db.getAll('posts');
+
+    if (posts.length === 0) {
+        return {
+            totalPosts: 0,
+            totalEngagements: 0,
+            totalImpressions: 0,
+            avgEngagementRate: 0,
+            label: 'Silent Networker'
+        };
+    }
+
+    const totalEngagements = posts.reduce((sum, p) => sum + (p.engagements || 0), 0);
+    const totalImpressions = posts.reduce((sum, p) => sum + (p.impressions || 0), 0);
+    const avgEngagementRate = totalImpressions > 0 ? totalEngagements / totalImpressions : 0;
+
+    let label: ContentInfluenceMetrics['label'] = 'Silent Networker';
+    if (posts.length >= 3 && avgEngagementRate > 0.01) {
+        label = 'Active Voice';
+    } else if (posts.length >= 1) {
+        label = 'Emerging Voice';
+    }
+
+    return {
+        totalPosts: posts.length,
+        totalEngagements,
+        totalImpressions,
+        avgEngagementRate,
+        label
+    };
+}
+
+export async function getPostsSinceDate(sinceDate: Date): Promise<number> {
+    const db = await dbPromise;
+    const posts = await db.getAll('posts');
+
+    return posts.filter(p => {
+        const d = new Date(p.publishDate);
+        return !isNaN(d.getTime()) && d > sinceDate;
+    }).length;
+}
+
+export interface SkillReputationMetrics {
+    skill: string;
+    receivedCount: number;
+    givenCount: number;
+    topEndorsers: string[]; // names of people who endorsed you for this skill
+    reciprocityGap: number; // received - given (positive = you're owed, negative = you owe)
+}
+
+export async function calculateSkillReputation(): Promise<SkillReputationMetrics[]> {
+    const db = await dbPromise;
+    const endorsements = await db.getAll('endorsements');
+
+    if (endorsements.length === 0) return [];
+
+    // Aggregate by skill
+    const skillMap = new Map<string, { received: number; given: number; endorsers: string[] }>();
+
+    for (const e of endorsements) {
+        const skill = e.skill?.trim();
+        if (!skill) continue;
+
+        if (!skillMap.has(skill)) {
+            skillMap.set(skill, { received: 0, given: 0, endorsers: [] });
+        }
+
+        const entry = skillMap.get(skill)!;
+        if (e.direction === 'RECEIVED') {
+            entry.received++;
+            if (e.endorser && !entry.endorsers.includes(e.endorser)) {
+                entry.endorsers.push(e.endorser);
+            }
+        } else {
+            entry.given++;
+        }
+    }
+
+    // Convert to array and sort by received count descending
+    const results: SkillReputationMetrics[] = [];
+    for (const [skill, data] of skillMap) {
+        results.push({
+            skill,
+            receivedCount: data.received,
+            givenCount: data.given,
+            topEndorsers: data.endorsers.slice(0, 5), // top 5
+            reciprocityGap: data.received - data.given
+        });
+    }
+
+    return results.sort((a, b) => b.receivedCount - a.receivedCount);
+}
+
+export interface TopPostData {
+    postUrl: string;
+    publishDate: string;
+    engagements: number;
+    impressions: number;
+    engagementRate: number;
+}
+
+export async function getTopPost(dayWindow: number = 30): Promise<TopPostData | null> {
+    const db = await dbPromise;
+    const posts = await db.getAll('posts');
+
+    if (posts.length === 0) return null;
+
+    const cutoff = new Date();
+    cutoff.setDate(cutoff.getDate() - dayWindow);
+
+    const recent = posts.filter(p => {
+        const d = new Date(p.publishDate);
+        return !isNaN(d.getTime()) && d >= cutoff;
+    });
+
+    const pool = recent.length > 0 ? recent : posts; // fallback to all-time if no recent
+
+    // Sort by engagements descending, then impressions as tiebreaker
+    pool.sort((a, b) => (b.engagements - a.engagements) || (b.impressions - a.impressions));
+
+    const top = pool[0];
+    return {
+        postUrl: top.postUrl,
+        publishDate: top.publishDate,
+        engagements: top.engagements,
+        impressions: top.impressions,
+        engagementRate: top.impressions > 0 ? top.engagements / top.impressions : 0
     };
 }

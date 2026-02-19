@@ -50,6 +50,8 @@ export async function processFile(file: File): Promise<ParseResult> {
         return processRecommendations(file, 'RECEIVED');
     } else if (fileName.includes('recommendations_given')) {
         return processRecommendations(file, 'GIVEN');
+    } else if (fileName.includes('top posts')) {
+        return processPosts(file);
     } else {
         return { file: file.name, count: 0, status: 'error', error: 'Unsupported file type' };
     }
@@ -256,6 +258,117 @@ async function processRecommendations(file: File, direction: 'GIVEN' | 'RECEIVED
                     await tx.done;
                     resolve({ file: file.name, count, status: 'success' });
                 } catch (e) {
+                    resolve({ file: file.name, count: 0, status: 'error', error: (e as Error).message });
+                }
+            },
+            error: (error) => resolve({ file: file.name, count: 0, status: 'error', error: error.message })
+        });
+    });
+}
+
+/**
+ * Parses LinkedIn's "TOP POSTS" CSV which has a dual-table layout:
+ * Left side: Post URL | Post publish date | Engagements
+ * (empty col)
+ * Right side: Post URL | Post publish date | Impressions
+ * First 2 rows are metadata/empty and are skipped.
+ * We merge both sides by Post URL.
+ */
+async function processPosts(file: File): Promise<ParseResult> {
+    return new Promise((resolve) => {
+        Papa.parse(file, {
+            skipEmptyLines: true,
+            complete: async (results) => {
+                try {
+                    // LinkedIn "Top Posts" export often has metadata rows at the top.
+                    // We need to find the header row.
+                    // The structure is usually:
+                    // Row 0: "Maximum of 50 posts..." (sometimes)
+                    // Row 1: Post URL, Post publish date, Engagements, (empty), Post URL, Post publish date, Impressions
+
+                    const rows = results.data as string[][];
+                    if (rows.length < 2) {
+                        resolve({ file: file.name, count: 0, status: 'error', error: 'File too short' });
+                        return;
+                    }
+
+                    // Heuristic: Find the header row containing "Post URL"
+                    let headerIndex = -1;
+                    for (let i = 0; i < Math.min(rows.length, 10); i++) {
+                        if (rows[i].includes('Post URL')) {
+                            headerIndex = i;
+                            break;
+                        }
+                    }
+
+                    if (headerIndex === -1) {
+                        // Fallback: assume row 1 (index 1) if row 0 is metadata
+                        headerIndex = 1;
+                    }
+
+                    const dataRows = rows.slice(headerIndex + 1);
+                    const postMap = new Map<string, { postUrl: string; publishDate: string; engagements: number; impressions: number }>();
+
+                    for (const row of dataRows) {
+                        // Left side: [0]=URL, [1]=Date, [2]=Engagements
+                        const leftUrl = row[0]?.trim();
+                        const leftDate = row[1]?.trim();
+                        const leftEngagements = parseInt(row[2]?.replace(/,/g, '') || '0', 10); // Handle "1,000"
+
+                        if (leftUrl && leftUrl.startsWith('http')) {
+                            const existing = postMap.get(leftUrl);
+                            if (existing) {
+                                existing.engagements = leftEngagements || 0;
+                            } else {
+                                postMap.set(leftUrl, {
+                                    postUrl: leftUrl,
+                                    publishDate: leftDate || '',
+                                    engagements: leftEngagements || 0,
+                                    impressions: 0
+                                });
+                            }
+                        }
+
+                        // Right side: [4]=URL, [5]=Date, [6]=Impressions
+                        // Note: If CSV structure shifts, we might need dynamic index finding based on header,
+                        // but for now we follow the structure observed in the dual-table format.
+                        const rightUrl = row[4]?.trim();
+                        const rightDate = row[5]?.trim();
+                        const rightImpressions = parseInt(row[6]?.replace(/,/g, '') || '0', 10);
+
+                        if (rightUrl && rightUrl.startsWith('http')) {
+                            const existing = postMap.get(rightUrl);
+                            if (existing) {
+                                existing.impressions = rightImpressions || 0;
+                                if (!existing.publishDate && rightDate) {
+                                    existing.publishDate = rightDate;
+                                }
+                            } else {
+                                postMap.set(rightUrl, {
+                                    postUrl: rightUrl,
+                                    publishDate: rightDate || '',
+                                    engagements: 0,
+                                    impressions: rightImpressions || 0
+                                });
+                            }
+                        }
+                    }
+
+                    const db = await dbPromise;
+                    const tx = db.transaction('posts', 'readwrite');
+                    const store = tx.objectStore('posts');
+                    await store.clear();
+
+                    const promises: Promise<string>[] = [];
+                    for (const post of postMap.values()) {
+                        promises.push(store.put(post));
+                    }
+                    await Promise.all(promises);
+                    await tx.done;
+
+                    resolve({ file: file.name, count: postMap.size, status: 'success' });
+                } catch (e) {
+                    console.error('Posts parse error', e);
                     resolve({ file: file.name, count: 0, status: 'error', error: (e as Error).message });
                 }
             },

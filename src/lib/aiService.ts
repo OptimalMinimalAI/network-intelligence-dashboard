@@ -4,6 +4,7 @@ export interface AIProvider {
     name: 'openai' | 'gemini';
     classifyMessageDepth(messages: string[]): Promise<'Shallow' | 'Deep'>;
     generateResurrectionDraft(lastMessage: string, context: string[]): Promise<string>;
+    analyzeTopPost(postUrl: string, engagements: number, impressions: number, publishDate: string): Promise<string>;
     validateKey(apiKey: string): Promise<boolean>;
 }
 
@@ -127,6 +128,48 @@ class OpenAIProvider implements AIProvider {
             return "Hey, it's been a while! Hope you're doing well.";
         }
     }
+
+    async analyzeTopPost(_postUrl: string, engagements: number, impressions: number, publishDate: string): Promise<string> {
+        const engagementRate = impressions > 0 ? ((engagements / impressions) * 100).toFixed(1) : '0';
+        try {
+            const res = await fetch('https://api.openai.com/v1/chat/completions', {
+                method: 'POST',
+                headers: {
+                    Authorization: `Bearer ${this.apiKey}`,
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    model: 'gpt-4o-mini',
+                    messages: [
+                        {
+                            role: 'system',
+                            content: `You are a LinkedIn content strategist. Analyze a user's top-performing post and explain why it likely resonated. Be concise, insightful, and actionable. Use 2-3 short bullet points. Focus on timing, engagement patterns, and content strategy signals. Do NOT speculate about the actual content — focus on what the numbers tell us.`,
+                        },
+                        {
+                            role: 'user',
+                            content: `My top LinkedIn post stats:\n- Published: ${publishDate}\n- Impressions: ${impressions}\n- Engagements: ${engagements}\n- Engagement Rate: ${engagementRate}%\n\nWhy did this post likely perform well?`,
+                        },
+                    ],
+                    temperature: 0.7,
+                    max_tokens: 150,
+                }),
+            });
+
+            if (!res.ok) return this.fallbackAnalysis(engagements, impressions, publishDate);
+
+            const data = await res.json();
+            return data.choices?.[0]?.message?.content?.trim() || this.fallbackAnalysis(engagements, impressions, publishDate);
+        } catch (e) {
+            console.error("AI Post Analysis failed", e);
+            return this.fallbackAnalysis(engagements, impressions, publishDate);
+        }
+    }
+
+    private fallbackAnalysis(engagements: number, impressions: number, publishDate: string): string {
+        const rate = impressions > 0 ? ((engagements / impressions) * 100).toFixed(1) : '0';
+        const day = new Date(publishDate).toLocaleDateString('en-US', { weekday: 'long' });
+        return `• ${rate}% engagement rate — ${parseFloat(rate) > 2 ? 'above' : 'near'} LinkedIn average\n• Published on ${day} — ${['Tuesday', 'Wednesday', 'Thursday'].includes(day) ? 'peak visibility window' : 'off-peak, but still gained traction'}\n• ${engagements} engagements suggest strong early interaction signaling the algorithm to boost reach`;
+    }
 }
 
 // --- Gemini Provider ---
@@ -204,6 +247,38 @@ class GeminiProvider implements AIProvider {
             console.error("Gemini Draft failed", e);
             return "Hey, it's been a while! Hope you're doing well.";
         }
+    }
+
+    async analyzeTopPost(_postUrl: string, engagements: number, impressions: number, publishDate: string): Promise<string> {
+        const engagementRate = impressions > 0 ? ((engagements / impressions) * 100).toFixed(1) : '0';
+        try {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-pro:generateContent?key=${this.apiKey}`;
+            const res = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    contents: [{
+                        parts: [{
+                            text: `You are a LinkedIn content strategist. Analyze this top-performing post and explain why it likely resonated. 2-3 short bullet points. Focus on timing, engagement patterns, and content strategy signals. Do NOT speculate about the actual content.\n\nStats:\n- Published: ${publishDate}\n- Impressions: ${impressions}\n- Engagements: ${engagements}\n- Engagement Rate: ${engagementRate}%`
+                        }]
+                    }]
+                }),
+            });
+
+            if (!res.ok) return this.fallbackAnalysis(engagements, impressions, publishDate);
+
+            const data = await res.json();
+            return data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || this.fallbackAnalysis(engagements, impressions, publishDate);
+        } catch (e) {
+            console.error("Gemini Post Analysis failed", e);
+            return this.fallbackAnalysis(engagements, impressions, publishDate);
+        }
+    }
+
+    private fallbackAnalysis(engagements: number, impressions: number, publishDate: string): string {
+        const rate = impressions > 0 ? ((engagements / impressions) * 100).toFixed(1) : '0';
+        const day = new Date(publishDate).toLocaleDateString('en-US', { weekday: 'long' });
+        return `• ${rate}% engagement rate — ${parseFloat(rate) > 2 ? 'above' : 'near'} LinkedIn average\n• Published on ${day} — ${['Tuesday', 'Wednesday', 'Thursday'].includes(day) ? 'peak visibility window' : 'off-peak, but still gained traction'}\n• ${engagements} engagements suggest strong early interaction signaling the algorithm to boost reach`;
     }
 }
 

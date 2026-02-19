@@ -3,6 +3,8 @@ import { Loader2, RefreshCw } from 'lucide-react';
 import { calculateNetworkHealth, type RelationshipMetrics } from '@/lib/analytics';
 import { ConnectionCard } from './ConnectionCard';
 import { ArchetypeCard } from './ArchetypeCard';
+import { ContentInfluenceCard } from './ContentInfluenceCard';
+import { TopPostCard } from './TopPostCard';
 
 export const Dashboard: React.FC = () => {
     const [connections, setConnections] = useState<RelationshipMetrics[]>([]);
@@ -62,7 +64,10 @@ export const Dashboard: React.FC = () => {
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                 <ArchetypeCard />
+                <ContentInfluenceCard />
             </div>
+
+            <TopPostCard />
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
                 {connections.map((conn, idx) => (

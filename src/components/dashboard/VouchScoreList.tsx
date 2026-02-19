@@ -43,7 +43,7 @@ export const VouchScoreList: React.FC = () => {
             </div>
 
             <div className="rounded-md border">
-                <div className="p-4 bg-muted/50 border-b font-medium text-sm grid grid-cols-12 gap-4">
+                <div className="p-4 bg-muted/50 border-b font-medium text-sm grid grid-cols-13 gap-4">
                     <div className="col-span-5">Connection</div>
                     <div className="col-span-2 text-center">Score</div>
                     <div className="col-span-1 text-center" title="Recency">R</div>
@@ -51,9 +51,10 @@ export const VouchScoreList: React.FC = () => {
                     <div className="col-span-1 text-center" title="Endorsements">E</div>
                     <div className="col-span-1 text-center" title="Recommendations">Rec</div>
                     <div className="col-span-1 text-center" title="History">H</div>
+                    <div className="col-span-1 text-center" title="Visibility">V</div>
                 </div>
                 {metrics.map((item) => (
-                    <div key={item.connection.url} className="p-4 border-b last:border-0 grid grid-cols-12 gap-4 items-center hover:bg-muted/30 transition-colors">
+                    <div key={item.connection.url} className="p-4 border-b last:border-0 grid grid-cols-13 gap-4 items-center hover:bg-muted/30 transition-colors">
                         <div className="col-span-5">
                             <div className="flex items-center gap-3">
                                 <div>
@@ -77,6 +78,7 @@ export const VouchScoreList: React.FC = () => {
                         <div className="col-span-1 flex justify-center"><div className="w-1.5 bg-pink-500 rounded-full" style={{ height: `${Math.max(4, item.factors.endorsements / 4)}px` }} title={`Endorsements: ${item.factors.endorsements}`} /></div>
                         <div className="col-span-1 flex justify-center"><div className="w-1.5 bg-amber-500 rounded-full" style={{ height: `${Math.max(4, item.factors.recommendations / 4)}px` }} title={`Recommendations: ${item.factors.recommendations}`} /></div>
                         <div className="col-span-1 flex justify-center"><div className="w-1.5 bg-slate-500 rounded-full" style={{ height: `${Math.max(4, item.factors.history / 4)}px` }} title={`History: ${item.factors.history}`} /></div>
+                        <div className="col-span-1 flex justify-center"><div className="w-1.5 bg-emerald-500 rounded-full" style={{ height: `${Math.max(4, item.factors.visibility / 4)}px` }} title={`Visibility: ${item.factors.visibility}`} /></div>
                     </div>
                 ))}
             </div>

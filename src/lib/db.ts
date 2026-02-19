@@ -70,10 +70,19 @@ interface NetworkDB extends DBSchema {
         };
         indexes: { 'by-direction': string };
     };
+    posts: {
+        key: string;
+        value: {
+            postUrl: string;
+            publishDate: string;
+            engagements: number;
+            impressions: number;
+        };
+    };
 }
 
 const DB_NAME = 'network-intelligence-db';
-const DB_VERSION = 3; // Incrementing version
+const DB_VERSION = 4; // Incrementing version
 
 export async function initDB(): Promise<IDBPDatabase<NetworkDB>> {
     return openDB<NetworkDB>(DB_NAME, DB_VERSION, {
@@ -111,6 +120,11 @@ export async function initDB(): Promise<IDBPDatabase<NetworkDB>> {
                 if (!recStore.indexNames.contains('by-direction')) {
                     recStore.createIndex('by-direction', 'direction');
                 }
+            }
+
+            // Posts (v4)
+            if (!db.objectStoreNames.contains('posts')) {
+                db.createObjectStore('posts', { keyPath: 'postUrl' });
             }
         },
     });

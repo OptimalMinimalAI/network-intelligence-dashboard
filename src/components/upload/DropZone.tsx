@@ -40,7 +40,7 @@ export const DropZone: React.FC = () => {
                             {isDragActive ? "Drop files here" : "Upload LinkedIn Exports"}
                         </h3>
                         <p className="text-sm text-muted-foreground">
-                            Drag & drop your Connections.csv, Messages.csv, etc. here, or click to select.
+                            Drag & drop your Connections.csv, Content/Posts.csv, etc. here, or click to select.
                         </p>
                     </div>
                 </div>
