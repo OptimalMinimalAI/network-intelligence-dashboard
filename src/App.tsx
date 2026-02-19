@@ -101,7 +101,7 @@ function App() {
                       </div>
                       <h4 className="font-semibold mb-2">Export Your Data</h4>
                       <p className="text-sm text-muted-foreground">
-                        Go to LinkedIn Settings → Data Privacy → Get a copy of your data. Select Connections, Messages, Endorsements & Recommendations.
+                        Go to LinkedIn Settings → Data Privacy → Get a copy of your data. Download larger data archive.
                       </p>
                     </div>
                   </div>
